@@ -4,6 +4,10 @@
 //   zram/fstrim/fwupd, NPU (qairt/QNN v68), outils Secure Boot.
 function() {
     mmdebstrap+: {
+        // Résilience réseau (miroirs flaky depuis les runners CI)
+        aptopts+: [
+            'Acquire::Retries "5";',
+        ],
         packages+: [
             // --- Store complet ---
             "snapd",
@@ -46,12 +50,16 @@ function() {
             |||,
             |||
                 set -e
-                # Payload r3 : scripts embarqués dans /opt/radxa-r3 (source : arbre rsdk)
-                if [ -d /workspaces/rsdk/r3-payload ]; then
-                    mkdir -p "$1/opt/radxa-r3"
-                    cp -r /workspaces/rsdk/r3-payload/. "$1/opt/radxa-r3/"
-                    chmod +x "$1"/opt/radxa-r3/*.sh 2>/dev/null || true
-                fi
+                # Payload r3 : scripts embarqués dans /opt/radxa-r3 (source : arbre rsdk,
+                # chemin variable selon l'env : /workspaces/<nom-du-checkout>/r3-payload)
+                for pd in /workspaces/*/r3-payload /opt/q6adev/rsdk/r3-payload; do
+                    if [ -d "$pd" ]; then
+                        mkdir -p "$1/opt/radxa-r3"
+                        cp -r "$pd/." "$1/opt/radxa-r3/"
+                        chmod +x "$1"/opt/radxa-r3/*.sh 2>/dev/null || true
+                        break
+                    fi
+                done
                 # Fix DTB : ligne devicetree explicite (firmware SPI auto-DT <=6.18)
                 for e in "$1"/boot/efi/loader/entries/RadxaOS-*.conf; do
                     [ -f "$e" ] || continue
