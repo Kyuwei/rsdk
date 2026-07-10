@@ -1,0 +1,70 @@
+// r3-extras — enrichissements "mon R3" pour radxa-dragon-q6a (Ubuntu 26.04 resolute)
+// Ajoutés proprement AU BUILD (pas de full-upgrade aveugle) :
+//   store complet (snap+flatpak+Flathub), Vulkan turnip + codecs,
+//   zram/fstrim/fwupd, NPU (qairt/QNN v68), outils Secure Boot.
+function() {
+    mmdebstrap+: {
+        packages+: [
+            // --- Store complet ---
+            "snapd",
+            "flatpak",
+            "gnome-software",
+            "gnome-software-plugin-flatpak",
+            // --- Vulkan (Adreno turnip) + codecs ---
+            "mesa-vulkan-drivers",
+            "vulkan-tools",
+            "libvulkan1",
+            "gstreamer1.0-plugins-good",
+            "gstreamer1.0-plugins-bad",
+            "gstreamer1.0-plugins-ugly",
+            "gstreamer1.0-libav",
+            // --- Perf / maintenance ---
+            "zram-tools",
+            "fwupd",
+            // --- NPU Hexagon v68 (dépôt qcs6490-resolute) ---
+            "task-qualcomm-npu",
+            "qcom-qnn-sdk-v68",
+            "radxa-qcom-qairt",
+            // --- Outils Secure Boot turnkey ---
+            "efitools",
+            "sbsigntool",
+            "efivar",
+            "uuid-runtime",
+        ],
+        "customize-hooks"+: [
+            |||
+                set -e
+                # zram : zstd, 50%% de la RAM
+                printf 'ALGO=zstd\nPERCENT=50\nPRIORITY=100\n' > "$1/etc/default/zramswap"
+                chroot "$1" systemctl enable fstrim.timer || true
+                chroot "$1" systemctl enable zramswap.service || true
+                # Plugin snap de gnome-software : best-effort (peut ne pas exister en resolute)
+                APT_CONFIG="$MMDEBSTRAP_APT_CONFIG" DEBIAN_FRONTEND=noninteractive \
+                    apt-get install -oDPkg::Chroot-Directory="$1" -y gnome-software-plugin-snap || true
+                # Flathub
+                chroot "$1" flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo || true
+            |||,
+            |||
+                set -e
+                # Payload r3 : scripts embarqués dans /opt/radxa-r3 (source : arbre rsdk)
+                if [ -d /workspaces/rsdk/r3-payload ]; then
+                    mkdir -p "$1/opt/radxa-r3"
+                    cp -r /workspaces/rsdk/r3-payload/. "$1/opt/radxa-r3/"
+                    chmod +x "$1"/opt/radxa-r3/*.sh 2>/dev/null || true
+                fi
+                # Fix DTB : ligne devicetree explicite (firmware SPI auto-DT <=6.18)
+                for e in "$1"/boot/efi/loader/entries/RadxaOS-*.conf; do
+                    [ -f "$e" ] || continue
+                    grep -q '^devicetree' "$e" && continue
+                    KV=$(basename "$e" .conf); KV=${KV#RadxaOS-}
+                    DTB="$1/usr/lib/linux-image-$KV/qcom/qcs6490-radxa-dragon-q6a.dtb"
+                    if [ -f "$DTB" ] && [ -d "$1/boot/efi/RadxaOS/$KV" ]; then
+                        cp -f "$DTB" "$1/boot/efi/RadxaOS/$KV/"
+                        echo "devicetree /RadxaOS/$KV/qcs6490-radxa-dragon-q6a.dtb" >> "$e"
+                        grep -v '^devicetree' "$e" > "$1/boot/efi/loader/entries/RadxaOS-$KV-fwdt.conf" || true
+                    fi
+                done
+            |||,
+        ],
+    },
+}

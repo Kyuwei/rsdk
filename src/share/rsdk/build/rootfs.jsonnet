@@ -2,6 +2,7 @@ local distro = import "mod/distro.libjsonnet";
 local additional_repos = import "mod/additional_repos.libjsonnet";
 local packages = import "mod/packages.libjsonnet";
 local cleanup = import "mod/cleanup.libjsonnet";
+local r3_extras = import "mod/r3-extras.libjsonnet";
 
 function(
     architecture = "arm64",
@@ -33,6 +34,7 @@ function(
 + additional_repos(suite, radxa_mirror, radxa_repo_suffix, product, temp_dir, install_vscodium, use_pkgs_json)
 + packages(suite, edition, product, temp_dir, vendor_packages, linux_override, firmware_override)
 + cleanup()
++ r3_extras()
 + {
     mmdebstrap+: {
         architectures: [

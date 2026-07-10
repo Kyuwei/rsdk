@@ -6,7 +6,8 @@ runs:
     - name: Checkout
       uses: actions/checkout@v7
       with:
-        repository: RadxaOS-SDK/rsdk
+        repository: Kyuwei/rsdk
+        ref: r3
         submodules: recursive
     - name: Enable KVM group perms
       shell: bash
