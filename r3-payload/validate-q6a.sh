@@ -73,7 +73,8 @@ case "$SB" in 1) ok "Secure Boot ACTIF";; 0) wa "Secure Boot inactif (kit dispo:
 
 sec "rsetup"
 command -v rsetup >/dev/null && ok "rsetup $(dpkg-query -W -f='${Version}' rsetup 2>/dev/null)" || ko "rsetup absent"
-ESP=$(findmnt -no TARGET /boot/efi 2>/dev/null || echo /boot/efi)
+ESP=$(findmnt -no TARGET /boot/efi 2>/dev/null | head -1)
+[ -n "$ESP" ] || ESP=/boot/efi
 DTBO_DIR="$ESP/RadxaOS/$(uname -r)/dtbo"
 NOV=$(find "$DTBO_DIR" -maxdepth 1 -name '*.dtbo' 2>/dev/null | wc -l)
 NDIS=$(find "$DTBO_DIR" -maxdepth 1 -name '*.dtbo.disabled' 2>/dev/null | wc -l)
