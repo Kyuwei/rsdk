@@ -19,8 +19,8 @@ MODEL=$(tr -d '\0' < /sys/firmware/devicetree/base/model 2>/dev/null)
 case "$MODEL" in *[Dd]ragon*Q6A*|*[Qq]6[Aa]*) ok "DT model: $MODEL";; *) ko "DT model inattendu: '$MODEL' (mauvais DTB ?)";; esac
 
 sec "Affichage / GPU"
-if [ -d /sys/class/drm/card0 ] && grep -q . /sys/class/drm/card*/status 2>/dev/null; then
-    CONN=$(grep -l connected /sys/class/drm/card*-*/status 2>/dev/null | head -1)
+if ls /sys/class/drm/card* >/dev/null 2>&1; then
+    CONN=$(grep -l '^connected' /sys/class/drm/card*-*/status 2>/dev/null | head -1)
     [ -n "$CONN" ] && ok "sortie vidéo connectée ($(basename "$(dirname "$CONN")"))" || wa "aucun écran connecté (headless ?)"
 else wa "pas de device DRM visible"; fi
 lsmod | grep -q '^msm' && ok "driver msm chargé" || ko "driver msm absent"
@@ -44,7 +44,7 @@ sec "NPU (Hexagon)"
 CD=$(grep -l cdsp /sys/class/remoteproc/remoteproc*/name 2>/dev/null | head -1)
 if [ -n "$CD" ]; then
     ST=$(cat "$(dirname "$CD")/state")
-    [ "$ST" = "running" ] && ok "cdsp: running" || ko "cdsp: $ST"
+    case "$ST" in running|attached) ok "cdsp: $ST" ;; *) ko "cdsp: $ST" ;; esac
 else ko "remoteproc cdsp introuvable"; fi
 ls /dev/fastrpc-cdsp* >/dev/null 2>&1 && ok "/dev/fastrpc-cdsp présent" || ko "fastrpc absent"
 ldconfig -p | grep -q libcdsprpc && ok "libcdsprpc" || ko "libcdsprpc absente"
@@ -74,9 +74,10 @@ case "$SB" in 1) ok "Secure Boot ACTIF";; 0) wa "Secure Boot inactif (kit dispo:
 sec "rsetup"
 command -v rsetup >/dev/null && ok "rsetup $(dpkg-query -W -f='${Version}' rsetup 2>/dev/null)" || ko "rsetup absent"
 ESP=$(findmnt -no TARGET /boot/efi 2>/dev/null || echo /boot/efi)
-NOV=$(ls "$ESP"/RadxaOS/$(uname -r)/dtbo/*.dtbo 2>/dev/null | wc -l)
-NDIS=$(ls "$ESP"/RadxaOS/$(uname -r)/dtbo/*.disabled 2>/dev/null | wc -l)
-ok "overlays: $NOV actifs / $NDIS disponibles"
+DTBO_DIR="$ESP/RadxaOS/$(uname -r)/dtbo"
+NOV=$(find "$DTBO_DIR" -maxdepth 1 -name '*.dtbo' 2>/dev/null | wc -l)
+NDIS=$(find "$DTBO_DIR" -maxdepth 1 -name '*.dtbo.disabled' 2>/dev/null | wc -l)
+if [ $((NOV + NDIS)) -gt 0 ]; then ok "overlays: $NOV actifs / $NDIS disponibles"; else ko "aucun overlay dans $DTBO_DIR"; fi
 
 printf '\n================= RÉSULTAT : %d OK, %d KO, %d avertissements =================\n' "$PASS" "$FAIL" "$WARN"
 [ "$FAIL" -eq 0 ] && echo "Board VALIDÉE ✔" || echo "Des points sont à corriger — envoie ce rapport à Claude."
